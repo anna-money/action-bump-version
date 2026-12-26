@@ -34,8 +34,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           mode: ${{ matrix.mode }}
           with_month: ${{ matrix.with_month }}
-          add_tag: false
-      - run: echo "${{ steps.bump.outputs.old_tag }} -> ${{ steps.bump.outputs.new_tag }}, ${{ steps.bump.outputs.dev_tag }}"
+      - run: echo "${{ steps.bump.outputs.old_tag }} -> ${{ steps.bump.outputs.new_tag }}"
       - name: Raise error if version hasn't bumped
-        if: ${{ !steps.bump.outputs.new_tag || !steps.bump.outputs.dev_tag }}
+        if: ${{ !contains(steps.bump.outputs.new_tag, '.dev') }}
         run: exit 1

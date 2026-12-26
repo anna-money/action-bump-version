@@ -12,7 +12,7 @@ inputs:
     description: Add the month number as a second part of the calver tag.
     default: false
   add_tag:
-    description: Add a tag to the commit.
+    description: Add a tag to the commit. A pull request gets a dev version instead of a tag.
     default: true
 outputs:
   new_tag:
@@ -21,9 +21,6 @@ outputs:
   old_tag:
     description: 'Old tag'
     value: ${{ steps.bump.outputs.old_tag }}
-  dev_tag:
-    description: 'Version for a build that is not released, e.g. 0.147.0.dev1860201'
-    value: ${{ steps.bump.outputs.dev_tag }}
 runs:
   using: composite
   steps:
@@ -69,15 +66,19 @@ runs:
           const oldTag = versions[0]?.name ?? '';
           core.setOutput('old_tag', oldTag);
 
-          const sha = context.payload.pull_request?.head.sha ?? context.sha;
+          const pullRequest = context.payload.pull_request;
+          const sha = pullRequest?.head.sha ?? context.sha;
           const existing = tags.find((tag) => tag.sha === sha);
           if (existing) {
             throw new Error(`Tag (${existing.name}) already exists on current commit (${sha})`);
           }
 
-          const newTag = format.next(oldTag ? oldTag.split('.').map(Number) : []);
+          let newTag = format.next(oldTag ? oldTag.split('.').map(Number) : []);
           if (ADD_TAG === 'true') {
-            await github.rest.git.createRef({ ...context.repo, ref: `refs/tags/${newTag}`, sha });
+            if (pullRequest) {
+              newTag = `${newTag}.dev${context.runNumber * 100 + context.runAttempt}`;
+            } else {
+              await github.rest.git.createRef({ ...context.repo, ref: `refs/tags/${newTag}`, sha });
+            }
           }
           core.setOutput('new_tag', newTag);
-          core.setOutput('dev_tag', `${newTag}.dev${context.runNumber * 100 + context.runAttempt}`);
