@@ -21,6 +21,9 @@ outputs:
   old_tag:
     description: 'Old tag'
     value: ${{ steps.bump.outputs.old_tag }}
+  dev_tag:
+    description: 'Version for a build that is not released, e.g. 0.147.0.dev1860201'
+    value: ${{ steps.bump.outputs.dev_tag }}
 runs:
   using: composite
   steps:
@@ -77,3 +80,4 @@ runs:
             await github.rest.git.createRef({ ...context.repo, ref: `refs/tags/${newTag}`, sha });
           }
           core.setOutput('new_tag', newTag);
+          core.setOutput('dev_tag', `${newTag}.dev${context.runNumber * 100 + context.runAttempt}`);
