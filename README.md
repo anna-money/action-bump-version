@@ -5,9 +5,13 @@ Gets the latest release version and increases it.
 ## Input Variables
 
 - **token** (`string`, required) - The GitHub token.
-- **with_month** (`true|false`, optional) - Add the month number as a second part of the tag (e.g. 2022.5.10) (
+- **mode** (`calver|minor`, optional) - The version format: `calver` for `2022.146`, `minor` for `0.146.0` (default:
+  `calver`).
+- **with_month** (`true|false`, optional) - Add the month number as a second part of the `calver` tag (e.g. 2022.5.10) (
   default: `false`).
 - **add_tag** (`true|false`, optional) - Add a tag to the commit (default: `true`).
+
+The action fails if the commit already has a tag. It does not check out the repository.
 
 ## Examples
 
