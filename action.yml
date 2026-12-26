@@ -5,85 +5,80 @@ inputs:
   token:
     description: Required for permission to tag the repo.
     required: true
+  mode:
+    description: Version format, calver (2026.146) or semver (0.146.0, bumps the minor part).
+    default: calver
   with_month:
-    description: Add the month number as a second part of the tag.
+    description: Add the month number as a second part of the calver tag.
     default: false
   add_tag:
-    description: Add a tag to the commit.
+    description: Add a tag to the commit. A pull request gets a dev version instead of a tag.
     default: true
 outputs:
   new_tag:
     description: 'Generated tag'
-    value: ${{ steps.new-tag-step.outputs.tag }}
+    value: ${{ steps.bump.outputs.new_tag }}
   old_tag:
     description: 'Old tag'
-    value: ${{ steps.old-tag-step.outputs.tag }}
+    value: ${{ steps.bump.outputs.old_tag }}
 runs:
   using: composite
   steps:
-    - name: Get existing comment
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-    - name: Search for existing tag
-      id: find-tag
-      shell: bash
-      run: |
-        echo "tag=$(git tag -l --points-at ${{ github.event.pull_request.head.sha || github.sha }})" >> $GITHUB_OUTPUT
-    - name: Raise error if tag already exists
-      if: ${{ steps.find-tag.outputs.tag }}
-      uses: actions/github-script@v7
-      with:
-        script: |
-          core.setFailed('Tag (${{ steps.find-tag.outputs.tag }}) already exists on current commit (${{ github.event.pull_request.head.sha || github.sha }})')
-    - name: Setup python
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.x'
-    - name: Get current tag
-      shell: bash
-      id: old-tag-step
-      run: |
-        echo "tag=$(git describe --tags --first-parent --abbrev=0)" >> $GITHUB_OUTPUT
-    - name: Get new tag
-      id: new-tag-step
-      shell: python
-      run: |
-        import os
-        import re
-        from datetime import date
-
-        old_tag = '${{ steps.old-tag-step.outputs.tag }}'
-        with_month = '${{ inputs.with_month }}' == 'true'
-        today = date.today()
-
-        if with_month:
-          # e.g. 2022.5.10
-          if re.match(r'\d{4}\.\d{1,2}\.\d+', old_tag):
-            year, month, build = map(int, old_tag.split('.'))
-          else:
-            year, month, build = 0, 0, 0
-          if today.year != year or today.month != month:
-            build = 0
-          build += 1
-          new_tag = f'{today.year}.{today.month}.{build}'
-
-        else:
-          # e.g. 2022.146
-          if old_tag:
-            year, build = [int(x) if x.isdigit() else 0 for x in old_tag.split('.', maxsplit=1)]
-          else:
-            year, build  = 0, 0
-          if today.year != year:
-            build = 0
-          build += 1
-          new_tag = f'{today.year}.{build}'
-
-        with open(os.getenv("GITHUB_OUTPUT"), 'w') as f:
-            print(f'tag={new_tag}', file=f)
-    - name: GitHub tag bump
-      if: inputs.add_tag == 'true'
-      uses: anothrNick/github-tag-action@f278d49d30cdd8775cc3e7dd00b5ee11686ee297 # 1.38.0
+    - name: Bump tag
+      id: bump
+      uses: actions/github-script@v9
       env:
-        GITHUB_TOKEN: ${{ inputs.token }}
-        CUSTOM_TAG: ${{ steps.new-tag-step.outputs.tag }}
+        MODE: ${{ inputs.mode }}
+        WITH_MONTH: ${{ inputs.with_month }}
+        ADD_TAG: ${{ inputs.add_tag }}
+      with:
+        github-token: ${{ inputs.token }}
+        script: |
+          const { MODE, WITH_MONTH, ADD_TAG } = process.env;
+          const today = new Date();
+          const year = today.getUTCFullYear();
+          const month = today.getUTCMonth() + 1;
+
+          const formats = {
+            calver: {
+              pattern: /^\d{4}\.\d+$/,
+              next: ([oldYear, build]) => `${year}.${oldYear === year ? build + 1 : 1}`,
+            },
+            calver_with_month: {
+              pattern: /^\d{4}\.\d{1,2}\.\d+$/,
+              next: ([oldYear, oldMonth, build]) =>
+                `${year}.${month}.${oldYear === year && oldMonth === month ? build + 1 : 1}`,
+            },
+            semver: {
+              pattern: /^\d+\.\d+\.\d+$/,
+              next: ([major = 0, minor = 0]) => `${major}.${minor + 1}.0`,
+            },
+          };
+          const format = formats[MODE === 'calver' && WITH_MONTH === 'true' ? 'calver_with_month' : MODE];
+          if (!format) {
+            throw new Error(`Unknown mode: ${MODE}`);
+          }
+
+          const { data: refs } = await github.rest.git.listMatchingRefs({ ...context.repo, ref: 'tags/' });
+          const tags = refs.map(({ ref, object }) => ({ name: ref.replace('refs/tags/', ''), sha: object.sha }));
+          const { compare } = new Intl.Collator('en', { numeric: true });
+          const versions = tags.filter((tag) => format.pattern.test(tag.name)).sort((a, b) => compare(b.name, a.name));
+          const oldTag = versions[0]?.name ?? '';
+          core.setOutput('old_tag', oldTag);
+
+          const pullRequest = context.payload.pull_request;
+          const sha = pullRequest?.head.sha ?? context.sha;
+          const existing = tags.find((tag) => tag.sha === sha);
+          if (existing) {
+            throw new Error(`Tag (${existing.name}) already exists on current commit (${sha})`);
+          }
+
+          let newTag = format.next(oldTag ? oldTag.split('.').map(Number) : []);
+          if (ADD_TAG === 'true') {
+            if (pullRequest) {
+              newTag = `${newTag}.dev${context.runNumber * 100 + context.runAttempt}`;
+            } else {
+              await github.rest.git.createRef({ ...context.repo, ref: `refs/tags/${newTag}`, sha });
+            }
+          }
+          core.setOutput('new_tag', newTag);
