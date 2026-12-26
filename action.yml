@@ -59,14 +59,15 @@ runs:
             throw new Error(`Unknown mode: ${MODE}`);
           }
 
-          const { data: tags } = await github.rest.repos.listTags({ ...context.repo, per_page: 100 });
+          const { data: refs } = await github.rest.git.listMatchingRefs({ ...context.repo, ref: 'tags/' });
+          const tags = refs.map(({ ref, object }) => ({ name: ref.replace('refs/tags/', ''), sha: object.sha }));
           const { compare } = new Intl.Collator('en', { numeric: true });
           const versions = tags.filter((tag) => format.pattern.test(tag.name)).sort((a, b) => compare(b.name, a.name));
           const oldTag = versions[0]?.name ?? '';
           core.setOutput('old_tag', oldTag);
 
           const sha = context.payload.pull_request?.head.sha ?? context.sha;
-          const existing = tags.find((tag) => tag.commit.sha === sha);
+          const existing = tags.find((tag) => tag.sha === sha);
           if (existing) {
             throw new Error(`Tag (${existing.name}) already exists on current commit (${sha})`);
           }
