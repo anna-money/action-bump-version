@@ -6,7 +6,7 @@ inputs:
     description: Required for permission to tag the repo.
     required: true
   mode:
-    description: Version format, calver (2026.146) or minor (0.4673.0).
+    description: Version format, calver (2026.146) or semver (0.146.0, bumps the minor part).
     default: calver
   with_month:
     description: Add the month number as a second part of the calver tag.
@@ -49,7 +49,7 @@ runs:
               next: ([oldYear, oldMonth, build]) =>
                 `${year}.${month}.${oldYear === year && oldMonth === month ? build + 1 : 1}`,
             },
-            minor: {
+            semver: {
               pattern: /^\d+\.\d+\.\d+$/,
               next: ([major = 0, minor = 0]) => `${major}.${minor + 1}.0`,
             },

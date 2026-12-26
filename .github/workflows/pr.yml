@@ -20,7 +20,7 @@ jobs:
             with_month: false
           - mode: calver
             with_month: true
-          - mode: minor
+          - mode: semver
             with_month: false
     steps:
       - name: Check out repository

@@ -5,8 +5,8 @@ Gets the latest release version and increases it.
 ## Input Variables
 
 - **token** (`string`, required) - The GitHub token.
-- **mode** (`calver|minor`, optional) - The version format: `calver` for `2022.146`, `minor` for `0.146.0` (default:
-  `calver`).
+- **mode** (`calver|semver`, optional) - The version format: `calver` for `2022.146`, `semver` for `0.146.0` (default:
+  `calver`). `semver` bumps the minor part.
 - **with_month** (`true|false`, optional) - Add the month number as a second part of the `calver` tag (e.g. 2022.5.10) (
   default: `false`).
 - **add_tag** (`true|false`, optional) - Add a tag to the commit (default: `true`).
